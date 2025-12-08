@@ -58,7 +58,7 @@ class BurnSubtitlesPostProcessor(FFmpegPostProcessor):
         
         # Build FFmpeg command to burn subtitles
         ffmpeg_cmd = [
-            self.get_ffmpeg_executable(),
+            self.executable,
             '-i', input_file,
             '-vf', f"subtitles={subtitle_path_escaped}",
             '-c:a', 'copy',  # Copy audio without re-encoding

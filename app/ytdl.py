@@ -8,12 +8,97 @@ import multiprocessing
 import logging
 import re
 import types
+import subprocess
+import tempfile
 
 import yt_dlp.networking.impersonate
 from dl_formats import get_format, get_opts, AUDIO_FORMATS
 from datetime import datetime
+from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
 
 log = logging.getLogger('ytdl')
+
+class BurnSubtitlesPostProcessor(FFmpegPostProcessor):
+    """Burn subtitles into video using FFmpeg"""
+    
+    def run(self, info):
+        # Only process video files, skip audio-only
+        if info.get('vcodec') == 'none' or self.get_audio_codec(info['filepath']) and not self.get_video_codec(info['filepath']):
+            log.info(f"Skipping subtitle burn for audio-only file: {info['filepath']}")
+            return [], info
+            
+        # Check if subtitles were downloaded
+        if 'requested_subtitles' not in info or not info['requested_subtitles']:
+            log.info(f"No subtitles available to burn for: {info['filepath']}")
+            return [], info
+        
+        # Get the first available subtitle file
+        subtitle_file = None
+        for lang, sub_info in info['requested_subtitles'].items():
+            if 'filepath' in sub_info and os.path.exists(sub_info['filepath']):
+                subtitle_file = sub_info['filepath']
+                log.info(f"Found subtitle file to burn: {subtitle_file} (language: {lang})")
+                break
+        
+        if not subtitle_file:
+            log.info(f"No subtitle files found on disk for: {info['filepath']}")
+            return [], info
+        
+        # Prepare output filename
+        input_file = info['filepath']
+        temp_output = input_file + '.temp.mp4'
+        
+        # Escape the subtitle path for FFmpeg filter (Windows-compatible)
+        # Replace backslashes with double backslashes and escape special characters
+        subtitle_path_escaped = subtitle_file.replace('\\', '\\\\').replace(':', '\\:')
+        
+        # Build FFmpeg command to burn subtitles
+        ffmpeg_cmd = [
+            self.get_ffmpeg_executable(),
+            '-i', input_file,
+            '-vf', f"subtitles={subtitle_path_escaped}",
+            '-c:a', 'copy',  # Copy audio without re-encoding
+            '-y',  # Overwrite output file
+            temp_output
+        ]
+        
+        log.info(f"Burning subtitles into video: {input_file}")
+        try:
+            # Run FFmpeg
+            result = subprocess.run(
+                ffmpeg_cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True
+            )
+            
+            if result.returncode != 0:
+                log.error(f"FFmpeg subtitle burn failed: {result.stderr}")
+                return [], info
+            
+            # Replace original file with burned version
+            os.replace(temp_output, input_file)
+            log.info(f"Successfully burned subtitles into: {input_file}")
+            
+            # Clean up subtitle files
+            for lang, sub_info in info['requested_subtitles'].items():
+                if 'filepath' in sub_info and os.path.exists(sub_info['filepath']):
+                    try:
+                        os.remove(sub_info['filepath'])
+                        log.info(f"Removed subtitle file: {sub_info['filepath']}")
+                    except Exception as e:
+                        log.warning(f"Could not remove subtitle file {sub_info['filepath']}: {e}")
+            
+        except Exception as e:
+            log.error(f"Error burning subtitles: {e}")
+            if os.path.exists(temp_output):
+                try:
+                    os.remove(temp_output)
+                except:
+                    pass
+            return [], info
+        
+        return [], info
 
 def _convert_generators_to_lists(obj):
     """Recursively convert generators to lists in a dictionary to make it pickleable."""
@@ -104,7 +189,8 @@ class Download:
                         filename = d['info_dict']['filepath']
                     self.status_queue.put({'status': 'finished', 'filename': filename})
 
-            ret = yt_dlp.YoutubeDL(params={
+            # Create yt-dlp instance
+            ydl = yt_dlp.YoutubeDL(params={
                 'quiet': True,
                 'no_color': True,
                 'paths': {"home": self.download_dir, "temp": self.temp_dir},
@@ -112,10 +198,18 @@ class Download:
                 'format': self.format,
                 'socket_timeout': 30,
                 'ignore_no_formats_error': True,
+                'writesubtitles': True,
+                'writeautomaticsub': True,
+                'subtitleslangs': ['all'],
                 'progress_hooks': [put_status],
                 'postprocessor_hooks': [put_status_postprocessor],
                 **self.ytdl_opts,
-            }).download([self.info.url])
+            })
+            
+            # Add custom subtitle burning postprocessor
+            ydl.add_post_processor(BurnSubtitlesPostProcessor(ydl), when='post_process')
+            
+            ret = ydl.download([self.info.url])
             self.status_queue.put({'status': 'finished' if ret == 0 else 'error'})
             log.info(f"Finished download for: {self.info.title}")
         except yt_dlp.utils.YoutubeDLError as exc:

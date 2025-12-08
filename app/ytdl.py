@@ -52,19 +52,55 @@ class BurnSubtitlesPostProcessor(FFmpegPostProcessor):
         input_file = info['filepath']
         temp_output = input_file + '.temp.mp4'
         
-        # Copy subtitle to temp file with simple name to avoid escaping issues
+        # Convert subtitle to SRT format for better compatibility
         import shutil
-        temp_sub = os.path.join(os.path.dirname(input_file), 'temp_subtitle.srt')
-        shutil.copy2(subtitle_file, temp_sub)
+        subtitle_ext = os.path.splitext(subtitle_file)[1].lower()
+        temp_srt = os.path.join(os.path.dirname(input_file), 'temp_subtitle.srt')
+        
+        if subtitle_ext == '.vtt':
+            # Convert VTT to SRT using FFmpeg
+            log.info(f"Converting VTT to SRT: {subtitle_file}")
+            convert_cmd = [
+                self.executable,
+                '-i', subtitle_file,
+                '-y',
+                temp_srt
+            ]
+            try:
+                convert_result = subprocess.run(
+                    convert_cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True
+                )
+                if convert_result.returncode != 0:
+                    log.error(f"VTT to SRT conversion failed: {convert_result.stderr[:200]}")
+                    return [], info
+                log.info(f"VTT converted to SRT successfully")
+            except Exception as e:
+                log.error(f"Error converting VTT to SRT: {e}")
+                return [], info
+        else:
+            # For SRT or other formats, just copy
+            shutil.copy2(subtitle_file, temp_srt)
+        
+        # Verify the SRT file exists and has content
+        if not os.path.exists(temp_srt):
+            log.error(f"Subtitle file not found after conversion: {temp_srt}")
+            return [], info
+        
+        temp_sub = temp_srt
         
         # Build FFmpeg command to burn subtitles
+        # Use simple subtitles filter without force_style
         ffmpeg_cmd = [
             self.executable,
             '-i', input_file,
-            '-vf', f'subtitles={temp_sub}',
+            '-vf', f"subtitles={temp_sub}",
             '-c:a', 'copy',  # Copy audio without re-encoding
             '-c:v', 'libx264',  # Re-encode video to burn subtitles
             '-preset', 'medium',  # Balance between speed and quality
+            '-crf', '23',  # Quality setting
             '-y',  # Overwrite output file
             temp_output
         ]
@@ -223,7 +259,7 @@ class Download:
                 'ignore_no_formats_error': True,
                 'writesubtitles': True,
                 'writeautomaticsub': True,
-                'subtitleslangs': ['en'],
+                'subtitleslangs': ['en', 'en-US', 'en-GB'],
                 'ignoreerrors': True,  # Don't fail if subtitle download fails
                 'no_warnings': False,
                 'progress_hooks': [put_status],

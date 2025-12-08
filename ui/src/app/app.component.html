@@ -69,6 +69,16 @@
 <main role="main" class="container container-xl">
   <form #f="ngForm">
     <div class="container add-url-box">
+      <!-- Subtitle Notice -->
+      <div class="row mb-3">
+        <div class="col">
+          <div class="alert alert-info mb-0 d-flex align-items-center" role="alert">
+            <fa-icon [icon]="faClosedCaptioning" class="me-2"></fa-icon>
+            <span>All videos are downloaded as MP4 with burned-in subtitles (when available)</span>
+          </div>
+        </div>
+      </div>
+      
       <!-- Main URL Input with Download Button -->
       <div class="row mb-4">
         <div class="col">
@@ -103,18 +113,6 @@
                     (change)="qualityChanged()" 
                     [disabled]="addInProgress || downloads.loading">
               <option *ngFor="let q of qualities" [ngValue]="q.id">{{ q.text }}</option>
-            </select>
-          </div>
-        </div>
-        <div class="col-md-4">
-          <div class="input-group">
-            <span class="input-group-text">Format</span>
-            <select class="form-select" 
-                    name="format" 
-                    [(ngModel)]="format" 
-                    (change)="formatChanged()" 
-                    [disabled]="addInProgress || downloads.loading">
-              <option *ngFor="let f of formats" [ngValue]="f.id">{{ f.text }}</option>
             </select>
           </div>
         </div>

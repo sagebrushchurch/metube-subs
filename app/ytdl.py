@@ -204,7 +204,7 @@ class Download:
                 'ignore_no_formats_error': True,
                 'writesubtitles': True,
                 'writeautomaticsub': True,
-                'subtitleslangs': ['en', 'en-US', 'en-GB'],
+                'subtitleslangs': ['en'],
                 'ignoreerrors': True,  # Don't fail if subtitle download fails
                 'no_warnings': False,
                 'progress_hooks': [put_status],

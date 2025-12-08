@@ -52,16 +52,18 @@ class BurnSubtitlesPostProcessor(FFmpegPostProcessor):
         input_file = info['filepath']
         temp_output = input_file + '.temp.mp4'
         
-        # Escape the subtitle path for FFmpeg filter (Windows-compatible)
-        # Replace backslashes with double backslashes and escape special characters
-        subtitle_path_escaped = subtitle_file.replace('\\', '\\\\').replace(':', '\\:')
+        # For subtitle filter, need to properly escape the path
+        # On Windows/Unix, replace backslashes and escape special chars for filter
+        subtitle_path_escaped = subtitle_file.replace('\\', '/').replace(':', '\\:').replace("'", "'\\''")
         
         # Build FFmpeg command to burn subtitles
         ffmpeg_cmd = [
             self.executable,
             '-i', input_file,
-            '-vf', f"subtitles={subtitle_path_escaped}",
+            '-vf', f"subtitles='{subtitle_path_escaped}'",
             '-c:a', 'copy',  # Copy audio without re-encoding
+            '-c:v', 'libx264',  # Re-encode video to burn subtitles
+            '-preset', 'medium',  # Balance between speed and quality
             '-y',  # Overwrite output file
             temp_output
         ]

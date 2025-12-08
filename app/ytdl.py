@@ -52,15 +52,16 @@ class BurnSubtitlesPostProcessor(FFmpegPostProcessor):
         input_file = info['filepath']
         temp_output = input_file + '.temp.mp4'
         
-        # For subtitle filter, need to properly escape the path
-        # On Windows/Unix, replace backslashes and escape special chars for filter
-        subtitle_path_escaped = subtitle_file.replace('\\', '/').replace(':', '\\:').replace("'", "'\\''")
+        # Copy subtitle to temp file with simple name to avoid escaping issues
+        import shutil
+        temp_sub = os.path.join(os.path.dirname(input_file), 'temp_subtitle.srt')
+        shutil.copy2(subtitle_file, temp_sub)
         
         # Build FFmpeg command to burn subtitles
         ffmpeg_cmd = [
             self.executable,
             '-i', input_file,
-            '-vf', f"subtitles='{subtitle_path_escaped}'",
+            '-vf', f'subtitles={temp_sub}',
             '-c:a', 'copy',  # Copy audio without re-encoding
             '-c:v', 'libx264',  # Re-encode video to burn subtitles
             '-preset', 'medium',  # Balance between speed and quality
@@ -80,13 +81,24 @@ class BurnSubtitlesPostProcessor(FFmpegPostProcessor):
             
             if result.returncode != 0:
                 log.error(f"FFmpeg subtitle burn failed: {result.stderr}")
+                # Clean up temp files
+                try:
+                    os.remove(temp_sub)
+                except:
+                    pass
                 return [], info
             
             # Replace original file with burned version
             os.replace(temp_output, input_file)
             log.info(f"Successfully burned subtitles into: {input_file}")
             
-            # Clean up subtitle files
+            # Clean up temp subtitle file
+            try:
+                os.remove(temp_sub)
+            except:
+                pass
+            
+            # Clean up original subtitle files
             for lang, sub_info in info['requested_subtitles'].items():
                 if 'filepath' in sub_info and os.path.exists(sub_info['filepath']):
                     try:
@@ -97,11 +109,16 @@ class BurnSubtitlesPostProcessor(FFmpegPostProcessor):
             
         except Exception as e:
             log.error(f"Error burning subtitles: {e}")
+            # Clean up temp files
             if os.path.exists(temp_output):
                 try:
                     os.remove(temp_output)
                 except:
                     pass
+            try:
+                os.remove(temp_sub)
+            except:
+                pass
             return [], info
         
         return [], info

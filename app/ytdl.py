@@ -23,9 +23,13 @@ class BurnSubtitlesPostProcessor(FFmpegPostProcessor):
     
     def run(self, info):
         # Only process video files, skip audio-only
-        if info.get('vcodec') == 'none' or self.get_audio_codec(info['filepath']) and not self.get_video_codec(info['filepath']):
-            log.info(f"Skipping subtitle burn for audio-only file: {info['filepath']}")
-            return [], info
+        try:
+            if info.get('vcodec') == 'none' or (self.get_audio_codec(info['filepath']) and not self.get_video_codec(info['filepath'])):
+                log.info(f"Skipping subtitle burn for audio-only file: {info['filepath']}")
+                return [], info
+        except:
+            # If we can't determine codec, assume it's video
+            pass
             
         # Check if subtitles were downloaded
         if 'requested_subtitles' not in info or not info['requested_subtitles']:
@@ -35,7 +39,7 @@ class BurnSubtitlesPostProcessor(FFmpegPostProcessor):
         # Get the first available subtitle file
         subtitle_file = None
         for lang, sub_info in info['requested_subtitles'].items():
-            if 'filepath' in sub_info and os.path.exists(sub_info['filepath']):
+            if sub_info and 'filepath' in sub_info and os.path.exists(sub_info['filepath']):
                 subtitle_file = sub_info['filepath']
                 log.info(f"Found subtitle file to burn: {subtitle_file} (language: {lang})")
                 break
@@ -200,7 +204,9 @@ class Download:
                 'ignore_no_formats_error': True,
                 'writesubtitles': True,
                 'writeautomaticsub': True,
-                'subtitleslangs': ['all'],
+                'subtitleslangs': ['en', 'en-US', 'en-GB'],
+                'ignoreerrors': True,  # Don't fail if subtitle download fails
+                'no_warnings': False,
                 'progress_hooks': [put_status],
                 'postprocessor_hooks': [put_status_postprocessor],
                 **self.ytdl_opts,

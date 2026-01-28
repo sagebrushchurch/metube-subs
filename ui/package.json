@@ -37,7 +37,7 @@
   },
   "devDependencies": {
     "@angular-devkit/build-angular": "^20.3.13",
-    "@angular/cli": "^20.3.13",
+    "@angular/cli": "^20.3.15",
     "@angular/compiler-cli": "^20.3.15",
     "@types/node": "^22.15.29",
     "codelyzer": "^6.0.2",
